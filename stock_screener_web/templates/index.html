@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📈 全市场股票筛选工具</title>
+<meta name="description" content="基于公开数据的多维度股票筛选与多因子评分系统">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ===== Reset & Tokens ===== */
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg-primary: #0a0e1a;
+  --bg-secondary: #111827;
+  --bg-card: rgba(17,24,39,.85);
+  --bg-card-hover: rgba(30,41,59,.9);
+  --glass: rgba(255,255,255,.04);
+  --glass-border: rgba(255,255,255,.08);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #6366f1;
+  --accent-light: #818cf8;
+  --accent-glow: rgba(99,102,241,.25);
+  --green: #10b981;
+  --green-bg: rgba(16,185,129,.12);
+  --red: #ef4444;
+  --red-bg: rgba(239,68,68,.12);
+  --amber: #f59e0b;
+  --amber-bg: rgba(245,158,11,.12);
+  --cyan: #06b6d4;
+  --purple: #a855f7;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 4px 24px rgba(0,0,0,.4);
+  --transition: .25s cubic-bezier(.4,0,.2,1);
+  --font: 'Inter','Noto Sans SC',system-ui,sans-serif;
+}
+html { font-size:14px; }
+body {
+  font-family: var(--font);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ===== Background Accents ===== */
+body::before {
+  content:'';
+  position:fixed; top:-200px; right:-200px;
+  width:600px; height:600px;
+  background: radial-gradient(circle, rgba(99,102,241,.15), transparent 70%);
+  pointer-events:none; z-index:0;
+}
+body::after {
+  content:'';
+  position:fixed; bottom:-200px; left:-100px;
+  width:500px; height:500px;
+  background: radial-gradient(circle, rgba(16,185,129,.1), transparent 70%);
+  pointer-events:none; z-index:0;
+}
+
+/* ===== Layout ===== */
+.container { max-width:1400px; margin:0 auto; padding:1.5rem; position:relative; z-index:1; }
+
+/* ===== Header ===== */
+.header {
+  text-align:center; padding:2rem 0 1.5rem;
+}
+.header h1 {
+  font-size:2.2rem; font-weight:800;
+  background: linear-gradient(135deg, var(--accent-light), var(--cyan));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  background-clip:text; letter-spacing:-.5px;
+}
+.header p { color:var(--text-secondary); margin-top:.4rem; font-size:.95rem; }
+
+/* ===== Cards ===== */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+  transition: var(--transition);
+}
+.card:hover { border-color: rgba(255,255,255,.12); }
+.card-title {
+  font-size:1.05rem; font-weight:700; margin-bottom:1rem;
+  display:flex; align-items:center; gap:.5rem;
+}
+.card-title .badge {
+  font-size:.7rem; padding: 2px 8px; border-radius: 20px;
+  background: var(--accent-glow); color: var(--accent-light);
+  font-weight:600;
+}
+
+/* ===== Upload Zone ===== */
+#upload-zone {
+  border: 2px dashed var(--glass-border);
+  border-radius: var(--radius);
+  padding: 3rem 2rem;
+  text-align: center;
+  cursor: pointer;
+  transition: var(--transition);
+  background: var(--glass);
+  position:relative;
+}
+#upload-zone:hover, #upload-zone.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+}
+#upload-zone .icon { font-size:3rem; margin-bottom:.8rem; }
+#upload-zone p { color:var(--text-secondary); }
+#upload-zone input { display:none; }
+.file-info {
+  margin-top:1rem; padding:.8rem 1rem;
+  background: var(--green-bg);
+  border-radius: var(--radius-sm);
+  color:var(--green); font-weight:600;
+  display:none; align-items:center; gap:.5rem;
+}
+.file-info.show { display:flex; }
+
+/* ===== Stats Bar ===== */
+.stats-bar {
+  display:grid; grid-template-columns: repeat(auto-fit, minmax(140px,1fr));
+  gap:.8rem; margin:1.2rem 0;
+}
+.stat-item {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  padding: .8rem 1rem; text-align:center;
+}
+.stat-item .value { font-size:1.5rem; font-weight:800; color:var(--accent-light); }
+.stat-item .label { font-size:.75rem; color:var(--text-muted); margin-top:.2rem; }
+
+/* ===== Strategy Grid ===== */
+.strategy-grid {
+  display:grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap:.8rem; margin:1rem 0;
+}
+.strategy-card {
+  background: var(--glass);
+  border:1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  padding:1rem;
+  cursor:pointer;
+  transition: var(--transition);
+  position:relative;
+  overflow:hidden;
+}
+.strategy-card::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:3px;
+  background: linear-gradient(90deg, var(--accent), var(--cyan));
+  opacity:0; transition: var(--transition);
+}
+.strategy-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+.strategy-card:hover::before { opacity:1; }
+.strategy-card.active {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+  box-shadow: 0 0 20px var(--accent-glow);
+}
+.strategy-card.active::before { opacity:1; }
+.strategy-card .s-name { font-weight:700; font-size:.95rem; }
+.strategy-card .s-desc { font-size:.78rem; color:var(--text-muted); margin-top:.3rem; line-height:1.4; }
+.strategy-card .s-cat {
+  display:inline-block; font-size:.65rem; padding:1px 6px; border-radius:10px;
+  background: var(--glass); color:var(--text-secondary);
+  margin-top:.4rem;
+}
+
+/* ===== Params Panel ===== */
+.params-panel {
+  display:none; margin-top:1rem;
+  animation: fadeIn .3s ease;
+}
+.params-panel.show { display:block; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+
+.params-grid {
+  display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap:.8rem;
+}
+.param-item {
+  display:flex; flex-direction:column; gap:.3rem;
+}
+.param-item label {
+  font-size:.78rem; color:var(--text-secondary); font-weight:500;
+}
+.param-item input[type="number"], .param-item select {
+  background: var(--bg-secondary);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  padding: .5rem .7rem;
+  color:var(--text-primary);
+  font-family: var(--font);
+  font-size:.85rem;
+  transition: var(--transition);
+  outline:none;
+}
+.param-item input:focus, .param-item select:focus {
+  border-color:var(--accent); box-shadow: 0 0 0 3px var(--accent-glow);
+}
+.param-item .toggle-wrap {
+  display:flex; align-items:center; gap:.5rem; height:36px;
+}
+.toggle {
+  width:40px; height:22px; border-radius:11px;
+  background: var(--text-muted);
+  position:relative; cursor:pointer; transition: var(--transition);
+}
+.toggle.on { background: var(--accent); }
+.toggle::after {
+  content:''; position:absolute; top:2px; left:2px;
+  width:18px; height:18px; border-radius:50%;
+  background:#fff; transition: var(--transition);
+}
+.toggle.on::after { left:20px; }
+
+/* ===== Action Buttons ===== */
+.actions {
+  display:flex; gap:.8rem; margin-top:1.2rem; flex-wrap:wrap;
+}
+.btn {
+  padding: .65rem 1.5rem;
+  border-radius: var(--radius-sm);
+  border:none; cursor:pointer;
+  font-family:var(--font); font-weight:600; font-size:.88rem;
+  transition: var(--transition);
+  display:flex; align-items:center; gap:.4rem;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), #4f46e5);
+  color:#fff;
+  box-shadow: 0 4px 16px var(--accent-glow);
+}
+.btn-primary:hover { transform:translateY(-1px); box-shadow: 0 6px 24px var(--accent-glow); }
+.btn-primary:disabled {
+  opacity:.5; cursor:not-allowed; transform:none;
+  box-shadow:none;
+}
+.btn-secondary {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  color: var(--text-primary);
+}
+.btn-secondary:hover { border-color:var(--text-muted); }
+.btn-export {
+  background: var(--green-bg); border:1px solid rgba(16,185,129,.3);
+  color:var(--green);
+}
+.btn-export:hover { background: rgba(16,185,129,.2); }
+
+.top-n-input {
+  width:70px; padding:.5rem .6rem;
+  background:var(--bg-secondary); border:1px solid var(--glass-border);
+  border-radius:var(--radius-sm); color:var(--text-primary);
+  font-family:var(--font); font-size:.85rem; outline:none;
+}
+.top-n-input:focus { border-color:var(--accent); }
+
+/* ===== Results Table ===== */
+.results-section { margin-top:1.5rem; }
+.results-header {
+  display:flex; justify-content:space-between; align-items:center;
+  flex-wrap:wrap; gap:.5rem; margin-bottom:.8rem;
+}
+.results-header h3 { font-weight:700; }
+.results-count { color:var(--text-secondary); font-size:.85rem; }
+
+.table-wrap {
+  overflow-x:auto; border-radius:var(--radius);
+  border:1px solid var(--glass-border);
+}
+table {
+  width:100%; border-collapse:collapse;
+  font-size:.82rem;
+}
+thead th {
+  background: rgba(99,102,241,.12);
+  color:var(--accent-light);
+  padding:.7rem .6rem;
+  text-align:left;
+  font-weight:600;
+  white-space:nowrap;
+  position:sticky; top:0;
+  cursor:pointer;
+  user-select:none;
+  border-bottom:2px solid var(--accent-glow);
+}
+thead th:hover { background: rgba(99,102,241,.2); }
+thead th .sort-icon { font-size:.65rem; margin-left:.3rem; opacity:.5; }
+tbody tr {
+  transition:var(--transition);
+  border-bottom:1px solid var(--glass-border);
+}
+tbody tr:hover { background: rgba(99,102,241,.06); }
+tbody td {
+  padding:.6rem .6rem;
+  white-space:nowrap;
+}
+.val-pos { color:var(--red); font-weight:600; }
+.val-neg { color:var(--green); font-weight:600; }
+.val-highlight { color:var(--amber); font-weight:700; }
+
+/* ===== Stock Detail Modal ===== */
+.modal-overlay {
+  position:fixed; top:0; left:0; width:100%; height:100%;
+  background: rgba(0,0,0,.6); backdrop-filter: blur(4px);
+  z-index:999; display:none; justify-content:center; align-items:center;
+  opacity:0; transition: opacity .3s ease;
+}
+.modal-overlay.show { display:flex; opacity:1; }
+.modal {
+  background: var(--bg-primary); border: 1px solid var(--glass-border);
+  border-radius: var(--radius); width: 90%; max-width: 800px; max-height: 85vh;
+  box-shadow: var(--shadow); display:flex; flex-direction:column;
+  transform: translateY(20px); transition: transform .3s ease;
+}
+.modal-overlay.show .modal { transform: translateY(0); }
+.modal-header {
+  padding: 1.2rem 1.5rem; border-bottom: 1px solid var(--glass-border);
+  display:flex; justify-content:space-between; align-items:center;
+  background: var(--bg-card); border-radius: var(--radius) var(--radius) 0 0;
+}
+.modal-title { font-size: 1.2rem; font-weight: 700; color: var(--text-primary); }
+.modal-close {
+  background:none; border:none; color: var(--text-secondary);
+  font-size: 1.5rem; cursor:pointer; padding:0 .5rem; transition: var(--transition);
+}
+.modal-close:hover { color: var(--red); }
+.modal-body {
+  padding: 1.5rem; overflow-y:auto; flex:1;
+}
+.detail-group { margin-bottom: 1.5rem; }
+.detail-group:last-child { margin-bottom: 0; }
+.detail-group h4 {
+  font-size: 1rem; color: var(--accent-light); margin-bottom: .8rem;
+  border-bottom: 1px solid var(--glass-border); padding-bottom: .4rem;
+}
+.detail-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: .8rem;
+}
+.detail-item {
+  background: var(--bg-secondary); padding: .6rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-border); display:flex; justify-content:space-between;
+}
+.detail-label { font-size: .8rem; color: var(--text-secondary); }
+.detail-value { font-size: .85rem; font-weight: 600; color: var(--text-primary); text-align:right; }
+.stock-link { color: var(--accent-light); text-decoration:none; font-weight:600; }
+.stock-link:hover { text-decoration:underline; }
+.stock-name-clickable {
+  cursor:pointer; color:var(--cyan); font-weight:600; transition:var(--transition);
+  text-decoration:underline; text-decoration-style:dashed; text-underline-offset:2px;
+}
+.stock-name-clickable:hover { color:var(--accent-light); text-decoration-style:solid; }
+
+/* ===== Empty & Loading ===== */
+.empty-state {
+  text-align:center; padding:3rem 1rem;
+  color:var(--text-muted);
+}
+.empty-state .icon { font-size:3rem; margin-bottom:.8rem; }
+.spinner {
+  display:inline-block; width:20px; height:20px;
+  border:2px solid var(--glass-border);
+  border-top-color:var(--accent);
+  border-radius:50%;
+  animation:spin .6s linear infinite;
+}
+@keyframes spin { to{transform:rotate(360deg)} }
+
+/* ===== Responsive ===== */
+@media(max-width:768px) {
+  .header h1 { font-size:1.6rem; }
+  .strategy-grid { grid-template-columns:1fr; }
+  .params-grid { grid-template-columns:1fr; }
+  .stats-bar { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ===== Scrollbar ===== */
+::-webkit-scrollbar { width:6px; height:6px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--text-muted); border-radius:3px; }
+::-webkit-scrollbar-thumb:hover { background:var(--text-secondary); }
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- Header -->
+  <header class="header">
+    <h1>📈 全市场股票筛选工具</h1>
+    <p>多策略 · 多因子 · 灵活参数调整 · 一键导出</p>
+  </header>
+
+  <!-- Upload Section -->
+  <div class="card" id="upload-card">
+    <div class="card-title">📂 数据加载 <span class="badge">STEP 1</span></div>
+    <div id="upload-zone">
+      <div class="icon">📊</div>
+      <p><strong>拖拽文件到此处</strong>，或 <span style="color:var(--accent-light)">点击选择</span></p>
+      <p style="font-size:.78rem; margin-top:.3rem;">支持 .xlsx / .xls / .csv 格式</p>
+      <input type="file" id="file-input" accept=".xlsx,.xls,.csv">
+    </div>
+    <div class="file-info" id="file-info">
+      <span>✅</span>
+      <span id="file-info-text"></span>
+    </div>
+    <div class="stats-bar" id="stats-bar" style="display:none;">
+      <div class="stat-item"><div class="value" id="stat-rows">-</div><div class="label">总股票数</div></div>
+      <div class="stat-item"><div class="value" id="stat-cols">-</div><div class="label">数据维度</div></div>
+      <div class="stat-item"><div class="value" id="stat-matched">-</div><div class="label">匹配字段</div></div>
+      <div class="stat-item"><div class="value" id="stat-filtered">-</div><div class="label">筛选结果</div></div>
+    </div>
+  </div>
+
+  <!-- Strategy Selection -->
+  <div class="card" style="margin-top:1rem;" id="strategy-section">
+    <div class="card-title">🎯 选择策略 <span class="badge">STEP 2</span></div>
+    <div class="strategy-grid" id="strategy-grid"></div>
+
+    <!-- Params Panel -->
+    <div class="params-panel" id="params-panel">
+      <div class="card-title" style="margin-top:.5rem;">⚙️ 调整参数</div>
+      <div class="params-grid" id="params-grid"></div>
+    </div>
+
+    <!-- Actions -->
+    <div class="actions" id="actions-bar" style="display:none;">
+      <button class="btn btn-primary" id="btn-run" disabled>
+        <span class="spinner" id="run-spinner" style="display:none;"></span>
+        🔍 开始筛选
+      </button>
+      <div style="display:flex;align-items:center;gap:.4rem;">
+        <label style="font-size:.8rem;color:var(--text-secondary);">显示前</label>
+        <input type="number" class="top-n-input" id="top-n" value="50" min="1" max="500">
+        <label style="font-size:.8rem;color:var(--text-secondary);">只</label>
+      </div>
+      <button class="btn btn-export" id="btn-export" style="display:none;">📥 导出 Excel</button>
+      <button class="btn btn-secondary" id="btn-reset-params">↩️ 重置参数</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="card results-section" id="results-section" style="display:none; margin-top:1rem;">
+    <div class="results-header">
+      <h3 id="results-title">筛选结果</h3>
+      <span class="results-count" id="results-count"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="results-table">
+        <thead id="table-head"></thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+    <div class="empty-state" id="empty-state" style="display:none;">
+      <div class="icon">🔍</div>
+      <p>没有符合条件的股票，请尝试放宽筛选条件</p>
+    </div>
+  </div>
+
+  <!-- Stock Detail Modal -->
+  <div class="modal-overlay" id="stock-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-title">股票详情</div>
+        <button class="modal-close" id="modal-close">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body">
+        <div class="spinner" style="margin: 2rem auto; display:block;"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================== State =====================
+let sessionId = null;
+let strategies = [];
+let activeStrategyId = null;
+let currentParams = {};
+let lastResult = null;
+let sortCol = null;
+let sortAsc = true;
+
+// ===================== DOM Refs =====================
+const uploadZone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+const fileInfo = document.getElementById('file-info');
+const fileInfoText = document.getElementById('file-info-text');
+const statsBar = document.getElementById('stats-bar');
+const strategyGrid = document.getElementById('strategy-grid');
+const paramsPanel = document.getElementById('params-panel');
+const paramsGrid = document.getElementById('params-grid');
+const actionsBar = document.getElementById('actions-bar');
+const btnRun = document.getElementById('btn-run');
+const btnExport = document.getElementById('btn-export');
+const btnReset = document.getElementById('btn-reset-params');
+const topNInput = document.getElementById('top-n');
+const resultsSection = document.getElementById('results-section');
+const resultsTitle = document.getElementById('results-title');
+const resultsCount = document.getElementById('results-count');
+const tableHead = document.getElementById('table-head');
+const tableBody = document.getElementById('table-body');
+const emptyState = document.getElementById('empty-state');
+const runSpinner = document.getElementById('run-spinner');
+
+// ===================== Upload =====================
+uploadZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { if (e.target.files[0]) uploadFile(e.target.files[0]); });
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+});
+
+async function uploadFile(file) {
+  const fd = new FormData();
+  fd.append('file', file);
+  uploadZone.innerHTML = '<div class="spinner"></div><p style="margin-top:.8rem;color:var(--text-secondary)">正在加载数据...</p>';
+
+  try {
+    const res = await fetch('/api/upload', { method:'POST', body:fd });
+    const data = await res.json();
+    if (!data.ok) { alert('上传失败: ' + data.error); location.reload(); return; }
+
+    sessionId = data.session_id;
+    uploadZone.innerHTML = '<div class="icon">✅</div><p>文件已加载成功，请选择筛选策略</p>';
+    fileInfoText.textContent = `${data.filename}  ·  ${data.rows} 只股票  ·  ${data.cols} 个字段`;
+    fileInfo.classList.add('show');
+    statsBar.style.display = 'grid';
+    document.getElementById('stat-rows').textContent = data.rows;
+    document.getElementById('stat-cols').textContent = data.cols;
+    const matched = data.mapping.filter(m => m.found).length;
+    document.getElementById('stat-matched').textContent = matched;
+    btnRun.disabled = false;
+
+    loadStrategies();
+  } catch (err) {
+    alert('上传失败: ' + err.message);
+    location.reload();
+  }
+}
+
+// ===================== Strategies =====================
+async function loadStrategies() {
+  const res = await fetch('/api/strategies');
+  const data = await res.json();
+  strategies = data.strategies;
+  renderStrategies();
+}
+
+function renderStrategies() {
+  strategyGrid.innerHTML = '';
+  strategies.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'strategy-card';
+    card.dataset.id = s.id;
+    card.innerHTML = `
+      <div class="s-name">${s.name}</div>
+      <div class="s-desc">${s.desc}</div>
+      <div class="s-cat">${s.category}</div>`;
+    card.addEventListener('click', () => selectStrategy(s.id));
+    strategyGrid.appendChild(card);
+  });
+}
+
+function selectStrategy(id) {
+  activeStrategyId = id;
+  document.querySelectorAll('.strategy-card').forEach(c => {
+    c.classList.toggle('active', c.dataset.id === id);
+  });
+  const strat = strategies.find(s => s.id === id);
+  if (!strat) return;
+
+  // Render params
+  currentParams = {};
+  paramsGrid.innerHTML = '';
+  strat.params.forEach(p => {
+    currentParams[p.key] = p.default;
+    const div = document.createElement('div');
+    div.className = 'param-item';
+
+    if (p.type === 'bool') {
+      const isOn = p.default;
+      div.innerHTML = `
+        <label>${p.label}</label>
+        <div class="toggle-wrap">
+          <div class="toggle ${isOn?'on':''}" data-key="${p.key}"></div>
+          <span style="font-size:.78rem;color:var(--text-secondary)" id="toggle-label-${p.key}">${isOn?'是':'否'}</span>
+        </div>`;
+      div.querySelector('.toggle').addEventListener('click', function() {
+        const on = this.classList.toggle('on');
+        currentParams[p.key] = on;
+        document.getElementById('toggle-label-'+p.key).textContent = on ? '是' : '否';
+      });
+    } else {
+      div.innerHTML = `
+        <label>${p.label}</label>
+        <input type="number" value="${p.default}" min="${p.min}" max="${p.max}" step="${p.step}" data-key="${p.key}">`;
+      div.querySelector('input').addEventListener('change', function() {
+        currentParams[p.key] = parseFloat(this.value);
+      });
+    }
+    paramsGrid.appendChild(div);
+  });
+
+  paramsPanel.classList.add('show');
+  actionsBar.style.display = 'flex';
+}
+
+// ===================== Reset Params =====================
+btnReset.addEventListener('click', () => {
+  if (activeStrategyId) selectStrategy(activeStrategyId);
+});
+
+// ===================== Run Screen =====================
+btnRun.addEventListener('click', runScreen);
+
+async function runScreen() {
+  if (!sessionId || !activeStrategyId) return;
+
+  btnRun.disabled = true;
+  runSpinner.style.display = 'inline-block';
+  btnRun.textContent = ' 筛选中...';
+
+  try {
+    const res = await fetch('/api/screen', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        session_id: sessionId,
+        strategy_id: activeStrategyId,
+        params: currentParams,
+        top_n: parseInt(topNInput.value) || 50,
+      }),
+    });
+    const data = await res.json();
+    if (!data.ok) { alert('筛选失败: ' + data.error); return; }
+
+    lastResult = data;
+    document.getElementById('stat-filtered').textContent = data.filtered;
+    renderResults(data);
+    btnExport.style.display = 'flex';
+    resultsSection.style.display = 'block';
+    resultsSection.scrollIntoView({ behavior:'smooth', block:'start' });
+  } catch (err) {
+    alert('筛选失败: ' + err.message);
+  } finally {
+    btnRun.disabled = false;
+    runSpinner.style.display = 'none';
+    btnRun.innerHTML = '🔍 开始筛选';
+  }
+}
+
+// ===================== Render Results =====================
+function renderResults(data) {
+  resultsTitle.textContent = data.strategy + ' 筛选结果';
+  resultsCount.textContent = `共 ${data.filtered} 只匹配 / ${data.total} 只总计 · 显示前 ${data.showing} 只`;
+
+  if (!data.data || data.data.length === 0) {
+    tableHead.innerHTML = '';
+    tableBody.innerHTML = '';
+    emptyState.style.display = 'block';
+    return;
+  }
+  emptyState.style.display = 'none';
+
+  const cols = data.columns;
+  sortCol = null;
+
+  // Header
+  tableHead.innerHTML = '<tr>' + cols.map(c =>
+    `<th data-col="${c}">${c}<span class="sort-icon">⇅</span></th>`
+  ).join('') + '</tr>';
+
+  tableHead.querySelectorAll('th').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.dataset.col;
+      if (sortCol === col) { sortAsc = !sortAsc; }
+      else { sortCol = col; sortAsc = true; }
+      sortAndRender(data.data, cols);
+    });
+  });
+
+  renderRows(data.data, cols);
+}
+
+function sortAndRender(rows, cols) {
+  if (!sortCol) { renderRows(rows, cols); return; }
+  const sorted = [...rows].sort((a, b) => {
+    let va = a[sortCol], vb = b[sortCol];
+    if (va === null || va === undefined) return 1;
+    if (vb === null || vb === undefined) return -1;
+    if (typeof va === 'string') return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+    return sortAsc ? va - vb : vb - va;
+  });
+  renderRows(sorted, cols);
+}
+
+function renderRows(rows, cols) {
+  // Determine which cols are numeric for coloring
+  const numericCols = new Set();
+  const pctCols = new Set(['ROE','毛利率','净利率','涨跌幅','净利润增长率','营收增长率','股东户数增长率',
+    '户均持股数季度增长率','近3月股东增减比例','资产负债率','最新股息率','沪深股通持股比例','QFII持股比例',
+    '5日涨跌幅','10日涨跌幅','今年以来涨跌幅','扣非净利润增长率','营收3年复合增长率','净利润3年复合增长率',
+    '机构持股比例合计']);
+  rows.forEach(r => {
+    cols.forEach(c => { if (typeof r[c] === 'number') numericCols.add(c); });
+  });
+
+  tableBody.innerHTML = rows.map((row, idx) => {
+    return '<tr>' + cols.map(c => {
+      let val = row[c];
+      let cls = '';
+      let display = val === null || val === undefined ? '-' : val;
+
+      if (typeof val === 'number') {
+        if (c === '综合评分') {
+          cls = 'val-highlight';
+          display = val.toFixed(1);
+        } else if (c.includes('市值')) {
+          display = val.toFixed(1);
+        } else if (c.includes('净流入') || c.includes('净买入')) {
+          display = (val / 10000).toFixed(0) + '万';
+          cls = val > 0 ? 'val-pos' : val < 0 ? 'val-neg' : '';
+        } else if (pctCols.has(c) || c.includes('增长') || c.includes('涨跌')) {
+          display = val.toFixed(2) + '%';
+          if (c === '股东户数增长率' || c === '近3月股东增减比例') {
+            cls = val < 0 ? 'val-neg' : val > 0 ? 'val-pos' : '';
+          } else {
+            cls = val > 0 ? 'val-pos' : val < 0 ? 'val-neg' : '';
+          }
+        } else {
+          display = val.toFixed(2);
+        }
+      }
+
+      if (c === '代码' && row['_full_code']) {
+        display = `<a href="https://quote.eastmoney.com/concept/${row['_full_code']}.html" target="_blank" class="stock-link">${display}</a>`;
+      } else if (c === '名称') {
+        const codeVal = typeof row['代码'] === 'string' ? row['代码'].replace(/'/g, "\\'") : row['代码'];
+        display = `<span class="stock-name-clickable" onclick="showStockDetail('${codeVal}')">${display}</span>`;
+      }
+
+      return `<td class="${cls}">${display}</td>`;
+    }).join('') + '</tr>';
+  }).join('');
+}
+
+// ===================== Export =====================
+btnExport.addEventListener('click', async () => {
+  if (!sessionId || !activeStrategyId) return;
+
+  try {
+    const res = await fetch('/api/export', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        session_id: sessionId,
+        strategy_id: activeStrategyId,
+        params: currentParams,
+        top_n: parseInt(topNInput.value) || 200,
+      }),
+    });
+    if (!res.ok) { alert('导出失败'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `筛选结果_${activeStrategyId}_${new Date().toISOString().slice(0,10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    alert('导出失败: ' + err.message);
+  }
+});
+
+// ===================== Stock Detail Modal =====================
+const stockModal = document.getElementById('stock-modal');
+const modalTitle = document.getElementById('modal-title');
+const modalBody = document.getElementById('modal-body');
+const modalClose = document.getElementById('modal-close');
+
+modalClose.addEventListener('click', () => { stockModal.classList.remove('show'); });
+stockModal.addEventListener('click', (e) => { if (e.target === stockModal) stockModal.classList.remove('show'); });
+
+async function showStockDetail(code) {
+  stockModal.classList.add('show');
+  modalBody.innerHTML = '<div class="spinner" style="margin: 2rem auto; display:block;"></div>';
+  modalTitle.textContent = `加载中... (${code})`;
+  
+  try {
+    const res = await fetch('/api/stock_detail', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ session_id: sessionId, code: code })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      modalBody.innerHTML = `<div class="empty-state"><p style="color:var(--red)">加载失败: ${data.error}</p></div>`;
+      return;
+    }
+    
+    modalTitle.textContent = `${data.name} (${data.code})`;
+    let html = '';
+    
+    data.groups.forEach(g => {
+      html += `<div class="detail-group"><h4>${g.name}</h4><div class="detail-grid">`;
+      g.items.forEach(item => {
+        let valCls = '';
+        const numVal = parseFloat(item.value);
+        if (!isNaN(numVal) && item.value !== '0' && item.value !== '0.0' && item.value !== '0.00' && item.value !== '-') {
+          if (item.value.includes('%') || item.field.includes('增长') || item.field.includes('涨跌')) {
+            valCls = numVal > 0 ? 'val-pos' : (numVal < 0 ? 'val-neg' : '');
+            if (item.field.includes('股东户数增长率') || item.field.includes('近3月股东增减比例')) {
+               valCls = numVal < 0 ? 'val-neg' : (numVal > 0 ? 'val-pos' : '');
+            }
+          } else if (item.field.includes('净流入') || item.field.includes('净买入')) {
+            valCls = numVal > 0 ? 'val-pos' : (numVal < 0 ? 'val-neg' : '');
+          }
+        }
+        html += `<div class="detail-item">
+          <span class="detail-label">${item.field}</span>
+          <span class="detail-value ${valCls}">${item.value}</span>
+        </div>`;
+      });
+      html += `</div></div>`;
+    });
+    
+    modalBody.innerHTML = html;
+  } catch (err) {
+    modalBody.innerHTML = `<div class="empty-state"><p style="color:var(--red)">请求失败: ${err.message}</p></div>`;
+  }
+}
+</script>
+</body>
+</html>
